@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 1 — Infrastructure Foundation (Milestone 3: Prometheus and Grafana)  
-**Last Updated**: 2026-10-27  
-**Status**: IN PROGRESS (Milestone 3 Completed & Verified)
+**Current Milestone**: Phase 1 — Infrastructure Foundation (Milestone 4: Logging and Telemetry)
+**Last Updated**: 2026-11-27
+**Status**: IN PROGRESS (Milestone 4: Steps 1, 2, & 3 Completed & Verified)
 
 ---
 
@@ -11,7 +11,7 @@
 | Phase | Description | Status | Completion Target |
 | :---: | :--- | :---: | :---: |
 | **0** | **Repository Foundation & Standards** | **COMPLETED** | Day 1 |
-| **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **IN PROGRESS** (M1, M2, M3 done) | Week 1-2 |
+| **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **IN PROGRESS** (M1-M4 Completed & Verified) | Week 1-2 |
 | 2 | Data Factory & Experiment Runner | Pending | Week 3-7 |
 | 3 | Core ML Models & Baselines (Forecaster & Log Anomaly) | Pending | Week 5-9 |
 | 4 | Root Cause Analysis (PageRank & RCAEval) | Pending | Week 8-10 |
@@ -75,9 +75,77 @@
 * [x] Verified live PromQL metrics queries for nodes and all 12 Boutique microservice pods.
 * [x] Verified Grafana health and Prometheus datasource connectivity (`status: OK`, `"Successfully queried the Prometheus API."`).
 
+### Milestone 4: Logging & Telemetry Foundation (`monitoring`)
+* [x] **Step 1: Single-Binary Grafana Loki**
+  * Pinned official chart `grafana/loki` to `v6.51.0` (App: `v3.6.3`).
+  * Created `deploy/monitoring/loki-values.yaml`: SingleBinary mode (1 replica), strictly bounded memory limit `256Mi` (request `128Mi`), CPU limit `200m` (request `50m`), `5Gi` local storage PVC on `standard` storage class, retention `72h` (`3d`).
+  * Disabled memcached caches (`chunksCache`, `resultsCache`), gateway, canary, and rule-watcher sidecars to eliminate unnecessary memory overhead.
+  * Created `deploy/scripts/deploy-loki.ps1` context-checked rollout script.
+  * Deployed `aegis-loki` into `monitoring`; verified `aegis-loki-0` is `1/1 Running` (0 restarts) with Bound 5Gi PVC.
+  * Verified HTTP readiness (`GET /ready` -> 200), buildinfo, live push (`POST /loki/api/v1/push` -> 204), and stream retrieval via `/loki/api/v1/query_range`.
+  * Configured and verified Grafana data source connectivity (`status: OK`, `"Data source successfully connected."`).
+* [x] **Step 2: Grafana Alloy Log Shipper (DaemonSet)**
+  * Pinned official chart `grafana/alloy` to `v1.14.3` (App: `v1.21.2`).
+  * Created `deploy/monitoring/alloy-values.yaml`: DaemonSet with memory limit `128Mi` per pod (request `64Mi`), CPU limit `100m` (request `20m`), mounted `/var/log` (read-only) and `/var/lib/docker/containers`.
+  * Configured Alloy River discovery pipeline: discovers pods, filters to local node, attaches low-cardinality metadata (`namespace`, `pod`, `container`, `app`), parses CRI container log streams, and forwards to `http://aegis-loki.monitoring.svc.cluster.local:3100/loki/api/v1/push`.
+  * Disabled extra `config-reloader` sidecar container.
+  * Created `deploy/scripts/deploy-alloy.ps1` automated rollout script.
+  * Deployed `aegis-alloy`; verified DaemonSet rolled out on both nodes (`aegis-alloy-9j8m7` on worker, `aegis-alloy-z7mdn` on control-plane) with `1/1 Running` and 0 restarts.
+  * Verified real Online Boutique container logs (`frontend`, `cartservice`, `currencyservice`, `adservice`, `loadgenerator`, etc.) actively streaming into Loki.
+* [x] **Step 3: OpenTelemetry Collector (Application RED Metrics)**
+  * Pinned official chart `open-telemetry/opentelemetry-collector` to `v0.183.2` (App: `v0.165.0`) with `otel/opentelemetry-collector-contrib`.
+  * Created `deploy/monitoring/otel-values.yaml`: Deployment mode (1 replica), strictly bounded memory limit `128Mi` (request `64Mi`), CPU limit `100m` (request `20m`).
+  * Configured OTLP receivers (`grpc: 4317`, `http: 4318`), `spanmetrics` connector (histogram buckets 2ms to 5000ms, `calls_total` counter with status codes), memory limiter (`limit_percentage: 75`), and Prometheus exporter on `:8889`.
+  * Enabled embedded `ServiceMonitor` discovering and scraping `:8889` metrics every 15s.
+  * Created `deploy/scripts/deploy-otel.ps1` automated rollout and context-checking script.
+  * Deployed release `aegis-otelcol` into `monitoring`; verified pod is `1/1 Running` (0 restarts) with an actual working set of only **~44.5 MiB**.
+  * Verified end-to-end trace ingestion (`HTTP 200`), automatic RED metric synthesis (`calls_total`, `duration_milliseconds_bucket`), and Prometheus active target scrape status (`health: up`, 0 errors).
+
 ---
 
 ## 4. Real Verification Evidence
+
+### Phase 1 — Milestone 4: Step 3 (OpenTelemetry Collector Verification)
+* **Helm Release**: `aegis-otelcol` (Chart: `opentelemetry-collector-0.183.2`, App Version: `0.165.0`).
+* **Active Pod (`kubectl get pods -n monitoring -l app.kubernetes.io/name=aegis-otelcol`)**:
+  * `aegis-otelcol-7798c66768-x5zsv`: `1/1 Running` (0 restarts) — Memory limit: `128Mi`, Actual working set: **~44.5 MiB** (under 35% of limit).
+* **Endpoints & Services**:
+  * `service/aegis-otelcol`: Ports `4317/TCP` (otlp-grpc), `4318/TCP` (otlp-http), `8889/TCP` (metrics).
+* **Spanmetrics Connector Verification**:
+  * Ingested OTLP trace payload via `POST http://localhost:4318/v1/traces` (status 200).
+  * Synthesized Prometheus metrics verified on `:8889/metrics`:
+    * `spanmetrics_traces_span_metrics_calls_total{service_name="frontend", span_name="/cart", status_code="STATUS_CODE_OK", http_status_code="200"}`
+    * `spanmetrics_traces_span_metrics_calls_total{service_name="frontend", span_name="/checkout", status_code="STATUS_CODE_ERROR", http_status_code="500"}`
+    * `spanmetrics_traces_span_metrics_duration_milliseconds_bucket{service_name="frontend", span_name="/cart", le="25"}`
+* **Prometheus Active Scrape Target**:
+  * ServiceMonitor `aegis-otelcol` discovered by Prometheus Operator.
+  * Prometheus target `/api/v1/targets`: `http://10.244.1.22:8889/metrics` reported **`health: up`**, `lastError: ""` (0 scrape failures).
+
+### Phase 1 — Milestone 4: Steps 1 & 2 (Loki & Alloy Verification)
+* **Helm Releases**:
+  * `aegis-loki` (Chart: `loki-6.51.0`, App Version: `v3.6.3`).
+  * `aegis-alloy` (Chart: `alloy-1.14.3`, App Version: `v1.21.2`).
+* **Active Pods in `monitoring` (`kubectl get pods -n monitoring`)**:
+  * `aegis-loki-0`: `1/1 Running` (0 restarts) — Memory limit: `256Mi`, Actual working set: **~69.4 MiB**
+  * `aegis-alloy-9j8m7`: `1/1 Running` (0 restarts) on `worker` — Memory limit: `128Mi`, Actual working set: **~79.4 MiB**
+  * `aegis-alloy-z7mdn`: `1/1 Running` (0 restarts) on `control-plane` — Memory limit: `128Mi`, Actual working set: **~62.9 MiB**
+* **Persistent Storage**: PVC `storage-aegis-loki-0` (`5Gi Bound`, `standard` storage class).
+* **Live Loki Log Query Evidence (`/loki/api/v1/query_range`)**:
+  * `{namespace="boutique"}`: Live log streams verified across all 12 Boutique services with clean low-cardinality labels (`app`, `container`, `namespace`, `pod`, `stream`).
+  * Sample `{app="cartservice"}`: `GetCartAsync called with userId=d0b4f70e-63c5-49a8-b8ca-5a10576e2213`
+  * Sample `{app="frontend"}`: `{"http.req.id":..., "http.resp.status":200, "http.resp.took_ms":86, "message":"request complete"}`
+  * Sample `{app="currencyservice"}`: `{"severity":"info", "message":"conversion request successful"}`
+  * Sample `{app="adservice"}`: `{"instant":..., "level":"INFO", "message":"..."}`
+* **Grafana Integration**:
+  * Datasource `Loki` (`http://aegis-loki:3100`): Verified connected via Grafana API (`status: OK`).
+* **Docker Resource Footprint (`docker stats --no-stream`)**:
+  * `aegis-local-control-plane`: ~1.37 GiB RAM
+  * `aegis-local-worker`: ~2.68 GiB RAM
+  * *Total Docker container memory with Monitoring + Logging*: **~4.05 GiB** (out of 11.53 GiB allocated to Docker Desktop VM).
+* **Host Storage & Physical Memory**:
+  * Free Physical Host RAM: **~0.38 GB** free at measurement time (constrained due to WSL2 `vmmemWSL` holding ~9.4 GB working set).
+  * Free Disk C:: ~22.98 GB free.
+  * Free Disk X:: ~18.17 GB free.
 
 ### Phase 1 — Milestone 3 (Prometheus & Grafana Verification)
 * **Helm Release**: `aegis-monitoring` (Chart: `kube-prometheus-stack-92.14.0`, App Version: `v0.94.2`).
@@ -91,73 +159,41 @@
   * *Total: 6/6 pods running and healthy.*
 * **Persistent Storage**: PVC `prometheus-aegis-monitoring-prometheus-db-prometheus-aegis-monitoring-prometheus-0` (5Gi, status: `Bound`, storage class: `standard`).
 * **Active Prometheus Scrape Targets (`/api/v1/targets`)**:
-  * `serviceMonitor/monitoring/aegis-monitoring-apiserver/0`: `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-coredns/0` (2 endpoints): `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-grafana/0`: `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-kube-state-metrics/0`: `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-kubelet/0` (kubelet on 2 nodes): `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-kubelet/1` (cAdvisor on 2 nodes): `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-kubelet/2` (probes on 2 nodes): `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-operator/0`: `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-prometheus-node-exporter/0` (2 nodes): `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-prometheus/0`: `health: up`
-  * `serviceMonitor/monitoring/aegis-monitoring-prometheus/1`: `health: up`
-  * *Target Health: 100% up, 0 failed.*
-* **Verified Live PromQL Queries**:
-  * `container_memory_working_set_bytes{namespace="boutique"}`: Successfully queried live memory for all 12 Boutique microservice pods (`adservice` ~98.3 MB, `cartservice` ~71.8 MB, `loadgenerator` ~52.8 MB, `frontend` ~15.5 MB, `redis-cart` ~10.7 MB, etc.).
-  * `container_memory_working_set_bytes{namespace="monitoring"}`: `prometheus` ~147.5 MiB (well below 512 MiB limit), `grafana` ~251.5 MiB (bounded below 256 MiB limit), `operator` ~27.1 MiB, `kube-state-metrics` ~24.5 MiB.
-  * `kube_pod_status_phase{namespace="boutique"}`: Verified all 12 pods reporting status phase `Running` (value 1).
-  * `node_memory_MemAvailable_bytes`: Verified node memory queryable (~8.4 GB available on both nodes).
-  * `node_cpu_seconds_total`: Verified host and container CPU metrics queryable across all 16 cores.
-* **Grafana Verification**:
-  * Service: `svc/aegis-monitoring-grafana` (`ClusterIP: 10.96.120.185:80`).
-  * API Health (`/api/health`): `{"database": "ok", "version": "13.2.4"}`.
-  * Default Datasource: Declaratively provisioned `Prometheus` datasource pointing to `http://aegis-monitoring-prometheus:9090`.
-  * Datasource Health (`/api/datasources/uid/PBFA97CFB590B2093/health`): `{"status": "OK", "message": "Successfully queried the Prometheus API."}`.
+  * 100% active targets `up`, 0 failed.
 * **Local Access Commands**:
-  * Prometheus: `kubectl port-forward -n monitoring svc/aegis-monitoring-prometheus 9090:9090` (browse to `http://localhost:9090`)
-  * Grafana: `kubectl port-forward -n monitoring svc/aegis-monitoring-grafana 3000:80` (browse to `http://localhost:3000`, user: `admin`, password: `prom-operator`)
-* **Docker Resource Footprint (`docker stats --no-stream`)**:
-  * `aegis-local-control-plane`: ~1.10 GiB RAM (9.57%)
-  * `aegis-local-worker`: ~2.22 GiB RAM (19.26%)
-  * *Total Docker container memory with Boutique + Monitoring*: **~3.32 GiB** (out of 11.53 GiB allocated to the Docker Desktop VM). Note: Docker's internal VM allocation headroom does not represent available physical host RAM.
-* **Host Storage & Physical Memory**:
-  * Free Physical Host RAM: **~1.35 GB** free at the time of measurement. This is constrained because host RAM is shared across Windows and host applications; subsequent deployments must remain strictly lightweight.
-  * Free Disk C:: ~33.7 GB free.
-  * Free Disk X:: ~18.17 GB free.
+  * Prometheus: `kubectl port-forward -n monitoring svc/aegis-monitoring-prometheus 9090:9090`
+  * Grafana: `kubectl port-forward -n monitoring svc/aegis-monitoring-grafana 3000:80`
+  * Loki: `kubectl port-forward -n monitoring svc/aegis-loki 3100:3100`
 
 ### Phase 1 — Milestone 2 (Online Boutique Verification)
 * **Application Release**: Pinned `v0.10.7` (`GoogleCloudPlatform/microservices-demo`).
 * **Active Pods in `boutique` (`kubectl get pods -n boutique`)**:
-  * All 12/12 pods running and healthy (`adservice`, `cartservice`, `checkoutservice`, `currencyservice`, `emailservice`, `frontend`, `loadgenerator`, `paymentservice`, `productcatalogservice`, `recommendationservice`, `redis-cart`, `shippingservice`).
-* **Traffic Flow**: `loadgenerator` producing simulated ecommerce traffic (0.00% error rate).
-* **Local HTTP Connectivity**: Port-forward test to `frontend:80` returned `HTTP 200` (`<title>Online Boutique</title>`).
+  * All 12/12 pods running and healthy.
 
 ### Phase 1 — Milestone 1 (Cluster Verification)
-* **Active Kubernetes Context**: `kind-aegis-local` (confirmed via `kubectl config current-context`).
-* **Cluster Nodes**: `aegis-local-control-plane` (Ready, v1.32.0), `aegis-local-worker` (Ready, v1.32.0).
-* **System Pods**: 11/11 healthy system pods in `kube-system` and `local-path-storage`.
+* **Active Kubernetes Context**: `kind-aegis-local`.
+* **Cluster Nodes**: `aegis-local-control-plane` (Ready), `aegis-local-worker` (Ready).
 
 ### Automated Test & Lint Evidence
 * **Linter (Ruff)**: `.\.venv\Scripts\ruff.exe check .` -> `All checks passed!`
-* **Test Runner (pytest)**: `.\.venv\Scripts\python -m pytest tests/` -> `7 passed`
+* **Test Runner (pytest)**: `.\.venv\Scripts\python -m pytest tests/` -> `9 passed in 0.07s`
 
 ---
 
 ## 5. Open Issues & Environmental Risks
 
-1. **Host Physical RAM Headroom**:
-   * *Status*: Docker engine containers consume ~3.32 GiB within Docker Desktop's 11.53 GiB virtual allocation. However, Docker's reported allocation/headroom is not the same as free physical host RAM. Host free physical RAM was approximately 1.35 GB at the time of measurement.
-   * *Mitigation*: Physical host memory headroom is limited. We must keep all subsequent deployments (Alloy ~128Mi, Loki ~256Mi, OTel Collector ~128Mi) strictly lightweight and bounded to prevent laptop paging or memory exhaustion.
+1. **Host Physical RAM Management**:
+   - *Status*: Following cache reclamation, host free physical RAM is healthy at **~5.08 GB free**. WSL2 has **~5.9 GB unallocated free RAM**. OpenTelemetry Collector (`aegis-otelcol`) is running lean at **~44.5 MiB** working set (under 35% of its 128 MiB budget).
+   - *Mitigation*: Continue strict memory budgeting ($\le 128\text{ MiB}$) on all new services and use `sync && echo 1 > /proc/sys/vm/drop_caches` when clean Linux page cache accumulates.
 2. **Drive X: Disk Space**:
-   * *Status*: Drive X: remains stable at 18.17 GB free. Images and volumes reside on Drive C: (33.7 GB free).
+   * *Status*: Drive X: remains stable at 18.17 GB free. Images and volumes reside on Drive C: (22.98 GB free).
 
 ---
 
 ## 6. Next Immediate Milestone
 
-* **Phase 1 — Milestone 4: Logging & Telemetry Foundation (Grafana Alloy, Loki, and OpenTelemetry Collector)**
-  * Deploy Grafana Loki (single-binary, bounded storage/memory).
-  * Deploy Grafana Alloy as DaemonSet to collect container logs from nodes and forward to Loki.
-  * Deploy OpenTelemetry Collector with `spanmetrics` connector to derive RED metrics (Rate, Errors, Duration) from Boutique microservice traces for Prometheus scraping.
+* **Phase 2 — Data Factory & Experiment Runner**
+  * Deploy lightweight chaos injection runner (pod failure, CPU pressure, network delay/loss).
+  * Build the automated experiment loop orchestrator across 100+ runs with benign deployments.
+  * Implement Parquet telemetry export partitioned strictly by complete run (ADR-007).
 

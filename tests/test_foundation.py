@@ -113,3 +113,45 @@ def test_phase1_monitoring_files():
     assert "memory: 512Mi" in values_content  # Prometheus limit
     assert "memory: 256Mi" in values_content  # Grafana limit
     assert "v92.14.0" in values_content
+
+
+def test_phase1_logging_files():
+    """Verify Phase 1 Milestone 4 Loki and Alloy configuration files exist and adhere to constraints."""
+    root = Path(__file__).parent.parent
+    loki_values = root / "deploy" / "monitoring" / "loki-values.yaml"
+    alloy_values = root / "deploy" / "monitoring" / "alloy-values.yaml"
+    deploy_loki = root / "deploy" / "scripts" / "deploy-loki.ps1"
+    deploy_alloy = root / "deploy" / "scripts" / "deploy-alloy.ps1"
+
+    assert loki_values.is_file(), "deploy/monitoring/loki-values.yaml missing"
+    assert alloy_values.is_file(), "deploy/monitoring/alloy-values.yaml missing"
+    assert deploy_loki.is_file(), "deploy/scripts/deploy-loki.ps1 missing"
+    assert deploy_alloy.is_file(), "deploy/scripts/deploy-alloy.ps1 missing"
+
+    loki_content = loki_values.read_text(encoding="utf-8")
+    assert "memory: 256Mi" in loki_content  # Loki memory limit
+    assert "retention_period: 72h" in loki_content
+    assert "SingleBinary" in loki_content
+
+    alloy_content = alloy_values.read_text(encoding="utf-8")
+    assert "memory: 128Mi" in alloy_content  # Alloy memory limit per pod
+    assert "type: daemonset" in alloy_content
+    assert "http://aegis-loki.monitoring.svc.cluster.local:3100" in alloy_content
+
+
+def test_phase1_otel_files():
+    """Verify Phase 1 Milestone 4 OpenTelemetry Collector configuration files exist and adhere to constraints."""
+    root = Path(__file__).parent.parent
+    otel_values = root / "deploy" / "monitoring" / "otel-values.yaml"
+    deploy_otel = root / "deploy" / "scripts" / "deploy-otel.ps1"
+
+    assert otel_values.is_file(), "deploy/monitoring/otel-values.yaml missing"
+    assert deploy_otel.is_file(), "deploy/scripts/deploy-otel.ps1 missing"
+
+    otel_content = otel_values.read_text(encoding="utf-8")
+    assert "memory: 128Mi" in otel_content  # OTel memory limit strictly <= 128Mi
+    assert 'mode: "deployment"' in otel_content
+    assert "spanmetrics" in otel_content
+    assert "port: metrics" in otel_content
+    assert "endpoint: 0.0.0.0:8889" in otel_content
+    assert "serviceMonitor:" in otel_content

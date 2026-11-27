@@ -1,0 +1,104 @@
+# AEGIS Phase 1 — Milestone 4: Grafana Alloy Configuration
+# Pinned Chart: grafana/alloy v1.14.3
+# Target: kind-aegis-local (DaemonSet, strictly bounded memory <= 128 MiB per pod)
+
+nameOverride: "aegis-alloy"
+fullnameOverride: "aegis-alloy"
+
+alloy:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+  mounts:
+    varlog: true
+    dockercontainers: true
+
+  configMap:
+    create: true
+    content: |-
+      // Discover all pods in the cluster
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+
+      // Filter to pods on this node and attach labels
+      discovery.relabel "pod_logs" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          action        = "keep"
+          regex         = sys.env("HOSTNAME")
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          action        = "replace"
+          replacement   = "/var/log/pods/*$1/*.log"
+          target_label  = "__path__"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          target_label  = "app"
+        }
+      }
+
+      // Find files matching the __path__ on disk
+      local.file_match "pod_logs" {
+        path_targets = discovery.relabel.pod_logs.output
+      }
+
+      // Tail the container log files
+      loki.source.file "pod_logs" {
+        targets    = local.file_match.pod_logs.targets
+        forward_to = [loki.process.pod_logs.receiver]
+      }
+
+      // Process container logs (parse CRI format)
+      loki.process "pod_logs" {
+        stage.cri {}
+
+        forward_to = [loki.write.endpoint.receiver]
+      }
+
+      // Ship logs to the in-cluster Loki service
+      loki.write "endpoint" {
+        endpoint {
+          url = "http://aegis-loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+
+controller:
+  type: daemonset
+  tolerations:
+    - operator: Exists
+
+# Disable extra config-reloader container to conserve memory
+configReloader:
+  enabled: false
+
+# RBAC required for discovery.kubernetes
+rbac:
+  create: true

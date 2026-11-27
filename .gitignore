@@ -103,6 +103,7 @@ cluster-state/
 secrets/
 
 # IDE & OS Artifacts
+scratch/
 .idea/
 .vscode/
 *.swp

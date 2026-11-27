@@ -110,6 +110,11 @@ grafana:
           isDefault: true
           jsonData:
             timeInterval: "15s"
+        - name: Loki
+          type: loki
+          url: http://aegis-loki:3100
+          access: proxy
+          isDefault: false
 
   # Disable sidecars to eliminate extra container memory overhead
   sidecar:

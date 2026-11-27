@@ -1,0 +1,121 @@
+# AEGIS Phase 1 — Milestone 4: OpenTelemetry Collector Configuration
+# Pinned Chart: open-telemetry/opentelemetry-collector v0.183.2 (App: v0.165.0)
+# Target: kind-aegis-local (Single replica, strictly bounded memory <= 128 MiB)
+# Decided in ADR-003: Spanmetrics connector extracts RED metrics for Prometheus scraping
+
+nameOverride: "aegis-otelcol"
+fullnameOverride: "aegis-otelcol"
+
+mode: "deployment"
+
+image:
+  repository: "otel/opentelemetry-collector-contrib"
+  tag: "0.165.0"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    cpu: 100m
+    memory: 128Mi
+
+config:
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+  connectors:
+    spanmetrics:
+      histogram:
+        explicit:
+          buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1000ms, 2500ms, 5000ms]
+      dimensions:
+        - name: http.status_code
+        - name: rpc.grpc.status_code
+      dimensions_cache_size: 1000
+      aggregation_temporality: "AGGREGATION_TEMPORALITY_CUMULATIVE"
+      metrics_flush_interval: 15s
+
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_percentage: 75
+      spike_limit_percentage: 20
+    batch:
+      send_batch_size: 256
+      timeout: 1s
+
+  exporters:
+    prometheus:
+      endpoint: 0.0.0.0:8889
+      namespace: "spanmetrics"
+      send_timestamps: true
+      metric_expiration: 180s
+
+  service:
+    extensions:
+      - health_check
+    pipelines:
+      traces:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - spanmetrics
+      metrics:
+        receivers:
+          - spanmetrics
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - prometheus
+      logs: null
+    telemetry:
+      metrics:
+        level: basic
+
+ports:
+  otlp:
+    enabled: true
+    containerPort: 4317
+    servicePort: 4317
+    protocol: TCP
+  otlp-http:
+    enabled: true
+    containerPort: 4318
+    servicePort: 4318
+    protocol: TCP
+  metrics:
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
+    protocol: TCP
+  jaeger-compact:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  zipkin:
+    enabled: false
+
+serviceMonitor:
+  enabled: true
+  metricsEndpoints:
+    - port: metrics
+      interval: 15s
