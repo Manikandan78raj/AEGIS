@@ -46,6 +46,11 @@ ml = [
     "mlflow>=2.12.0",
 ]
 
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["features*", "backend*"]
+exclude = ["web*", "data*", "deploy*", "scratch*", "training*", "inference*", "tests*"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
