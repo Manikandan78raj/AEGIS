@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 2 — Data Factory & Experiment Runner (Completed & Verified)
-**Last Updated**: 2026-11-27
-**Status**: PHASE 2 COMPLETE — Ready for Phase 3 (Failure Forecaster)
+**Current Milestone**: Phase 3 — Core ML Models (Milestone 1: Failure Forecaster Baseline Ladder Completed)
+**Last Updated**: 2026-11-28
+**Status**: PHASE 3 IN PROGRESS (Milestone 1 Completed & Verified)
 
 ---
 
@@ -13,7 +13,7 @@
 | **0** | **Repository Foundation & Standards** | **COMPLETED** | Day 1 |
 | **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **COMPLETED** | Week 1-2 |
 | **2** | **Data Factory & Experiment Runner** | **COMPLETED** | Week 3-7 |
-| 3 | Core ML Models & Baselines (Forecaster & Log Anomaly) | Pending (Next) | Week 5-9 |
+| **3** | **Core ML Models & Baselines (Forecaster & Log Anomaly)** | **IN PROGRESS** (M1 Verified) | Week 5-9 |
 | 4 | Root Cause Analysis (PageRank & RCAEval) | Pending | Week 8-10 |
 | 5 | Remediation Recommender & Safe Executor | Pending | Week 10-12 |
 | 6 | LLM Copilot & RAG Pipeline | Pending | Week 11-13 |
@@ -204,24 +204,45 @@
 
 ---
 
-## 6. Open Issues & Environmental Risks
+## 6. Phase 3 Verification Evidence (Failure Forecaster Baseline Ladder — Milestone 1)
 
-1. **Host Physical RAM Management**:
-   - Host free physical RAM is healthy at **~5.1 GB free**. All monitoring pods and boutique services remain within strict limits.
-2. **Drive X: Disk Space**:
-   - Stable at **18.17 GB free**. Parquet files are highly compressed (< 50 KB per short run).
+* **Common Forecaster Interface ([`training/forecaster/base.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/base.py))**:
+  * Standardized `ForecasterPrediction` schema (`risk_score`, `is_alert`, `predicted_time_to_failure_seconds`, `alert_reason`, `model_tier`).
+  * `BaseForecaster` abstract contract with single-vector and batch DataFrame prediction methods.
+* **Tier 0 Static Threshold Alerting ([`training/forecaster/tier0_static.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/tier0_static.py))**:
+  * Enforces static thresholds (memory $\ge 85\%$, restarts $> 0$, CPU throttling $\ge 50\%$, error rate $\ge 5\%$).
+  * Silent under normal operational conditions (`risk_score = 0.0`).
+* **Tier 1 Linear Extrapolation Forecaster — `predict_linear` ([`training/forecaster/tier1_linear.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/tier1_linear.py))**:
+  * Closed-form time-to-breach projection ($t = \Delta \text{bytes} / \text{slope}$) over the 10-minute horizon.
+  * Verified lead-time estimation accuracy on memory leak scenarios (e.g., 56.0s predicted lead time on 28 MiB headroom at 0.5 MiB/s).
+* **Tier 2 Tabular Gradient Boosting — XGBoost ([`training/forecaster/tier2_xgboost.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/tier2_xgboost.py))**:
+  * Trained and evaluated over 17 numeric features extracted from [`features/schemas.py`](file:///x:/Projects/AIML%20project/AEGIS/features/schemas.py).
+  * Model persistence round-trip verified (`save` / `load` via XGBoost JSON format).
+* **Evaluation & Dataset Labeling Harness ([`training/forecaster/evaluation.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/evaluation.py), [`training/forecaster/dataset.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/dataset.py))**:
+  * Evaluates Precision, Recall, F1, PR-AUC, ROC-AUC, Brier score, Mean Lead Time, and False Alarms/hour.
+  * Enforces Rule 6 by strictly reading run-level partitions from `data/splits.json`.
+* **Automated Unit Tests**:
+  * Added [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) with 9 unit tests.
+  * Full test suite: **39 passed in 10.06s**. Ruff lint and formatting: 100% compliant across 39 files.
 
 ---
 
-## 7. Next Immediate Milestone
+## 7. Open Issues & Environmental Risks
 
-* **Phase 3 — Failure Forecaster (Model 1)**:
-  * **Milestone 1: Establish the Baseline Ladder (Rule 5 & ADR-005)**:
-    1. Static threshold baseline (memory > 85% of limit, restart count > 0).
-    2. Linear extrapolation baseline (`predict_linear` over 10-minute window).
-    3. Tabular tree baseline (XGBoost / LightGBM) on 20 feature vectors.
+1. **Host Physical RAM Management**:
+   - Host free physical RAM is healthy at **~5.1 GB free**. Models are lightweight and run inference in milliseconds on CPU.
+2. **Drive X: Disk Space**:
+   - Stable at **18.17 GB free**.
+
+---
+
+## 8. Next Immediate Milestone
+
+* **Phase 3 — Core ML Models (Milestones 2 & 3)**:
   * **Milestone 2: Sequence Model (LSTM / GRU)**:
-    * Train only if it statistically outperforms the baseline ladder on held-out runs.
-  * **Milestone 3: Lead Time & False Alarm Evaluation**:
-    * Target lead time: 3–5 minutes ahead of failure; measure false alarms on soak runs.
+    * Multi-step temporal sequence modeling over consecutive 15-second windows.
+    * Statistical evaluation against Tier 0, 1, and 2 on held-out runs.
+  * **Milestone 3: Log Anomaly Detection (Model 2)**:
+    * Count-vector PCA / Isolation Forest baseline trained on normal Drain3 log template frequencies.
+    * Anomaly score computation per service window and novel template flagging.
 
