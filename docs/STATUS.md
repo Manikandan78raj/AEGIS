@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 3 — Core ML Models (Completed & Verified)
+**Current Milestone**: Phase 4 — Root Cause Analysis Engine (Completed & Verified)
 **Last Updated**: 2026-11-28
-**Status**: PHASE 3 COMPLETE — Ready for Phase 4 (Root Cause Analysis Engine)
+**Status**: PHASE 4 COMPLETE — Ready for Phase 5 (Remediation Recommender & Safe Executor)
 
 ---
 
@@ -14,8 +14,8 @@
 | **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **COMPLETED** | Week 1-2 |
 | **2** | **Data Factory & Experiment Runner** | **COMPLETED** | Week 3-7 |
 | **3** | **Core ML Models & Baselines (Forecaster & Log Anomaly)** | **COMPLETED** | Week 5-9 |
-| 4 | Root Cause Analysis (PageRank & RCAEval) | Pending (Next) | Week 8-10 |
-| 5 | Remediation Recommender & Safe Executor | Pending | Week 10-12 |
+| **4** | **Root Cause Analysis (PageRank & RCAEval)** | **COMPLETED** | Week 8-10 |
+| 5 | Remediation Recommender & Safe Executor | Pending (Next) | Week 10-12 |
 | 6 | LLM Copilot & RAG Pipeline | Pending | Week 11-13 |
 | 7 | React Web Dashboard & Scenario Replay | Pending | Week 9-14 |
 | 8 | MLOps, Drift Detection & Retraining | Pending | Week 12-14 |
@@ -241,16 +241,29 @@
   * **Hybrid End-to-End Detector ([`training/log_anomaly/hybrid.py`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/hybrid.py))**:
     * Combines statistical frequency anomaly scores with semantic novel template alerts.
     * Round-trip disk serialization verified via `joblib`.
+* **Phase 4: Root Cause Analysis (RCA) Engine ([`backend/rca/`](file:///x:/Projects/AIML%20project/AEGIS/backend/rca/))**:
+  * **Microservice Topology Graph ([`backend/rca/topology.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/rca/topology.py))**:
+    * Directed dependency graph mapping all 11 Online Boutique services and inter-service gRPC/HTTP call edges.
+    * Forward and reversed dependency graph utilities for forward and backward traversal.
+  * **Personalized PageRank Root Cause Locator ([`backend/rca/pagerank.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/rca/pagerank.py))**:
+    * NetworkX Personalized PageRank locator with configurable damping factor ($\alpha = 0.85$) and convergence fallback.
+    * Propagates random walk teleportation mass from symptom callers along call edges down to bottleneck root causes.
+  * **Fused Multi-Modal RCA Engine ([`backend/rca/engine.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/rca/engine.py))**:
+    * Fuses Model 1 Failure Forecaster risk scores, Model 2 Log Anomaly predictions, and resource saturation metrics into anomaly prior vectors $\mathbf{p}$.
+    * Dynamically boosts edge weights between symptom callers and degraded callees.
+    * Computes `RCAResult` with ranked candidates, confidence scores, symptom tracking, and diagnostic evidence.
+  * **RCAEval Benchmark Harness ([`backend/rca/eval.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/rca/eval.py))**:
+    * Computes standard incident benchmark metrics: Top-1 Accuracy (Hit@1), Top-3 Accuracy (Hit@3), Top-5 Accuracy, and Mean Reciprocal Rank (MRR).
 * **Evaluation & Unit Test Harness**:
-  * Unit tests: [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests).
-  * Full test suite: **54 passed in 28.02s**. Ruff lint and formatting: 100% compliant across 47 files.
+  * Unit tests: [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests), [`tests/test_rca.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_rca.py) (6 tests).
+  * Full test suite: **60 passed in 21.03s**. Ruff lint and formatting: 100% compliant across 53 files.
 
 ---
 
 ## 7. Open Issues & Environmental Risks
 
 1. **Host Physical RAM Management**:
-   - Host free physical RAM is healthy at **~5.1 GB free**. All models run inference in < 10 ms on CPU.
+   - Host free physical RAM is healthy at **~5.1 GB free**. RCA PageRank localized runs execute in < 15 ms.
 2. **Drive X: Disk Space**:
    - Stable at **18.15 GB free**.
 
@@ -258,10 +271,9 @@
 
 ## 8. Next Immediate Milestone
 
-* **Phase 4 — Root Cause Analysis (RCA) Engine**:
-  * **Personalized PageRank over Dynamic Dependency Graph (ADR-005)**:
-    * Construct service dependency graph (from Jaeger/OTel span metrics & Boutique topology).
-    * Inject anomaly prior weights from Failure Forecaster ($P_{\text{failure}}$) and Log Anomaly Detector ($S_{\text{log}}$).
-    * Reverse edge traversal: traverse outward from symptom services to isolate root causes.
-    * Benchmark against RCAEval metrics (Top-1, Top-3, Mean Reciprocal Rank).
+* **Phase 5 — Remediation Recommender & Safe Executor**:
+  * **Action Recommender (ADR-005 & ADR-006)**:
+    * Map localized root cause + fault symptoms to strictly safe remediation actions (`restart_deployment`, `rollback_deployment`, `scale_deployment` +1/+2, `no_op`).
+  * **Three-Wall Safety Pipeline**:
+    * Action whitelist validation, dry-run diff generation with SHA256 plan hash, resource version locking, and post-remediation health recovery checks.
 

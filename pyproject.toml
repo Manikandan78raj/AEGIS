@@ -33,6 +33,7 @@ dependencies = [
     "pyyaml>=6.0.1",
     "drain3>=0.9.11",
     "pyarrow>=15.0.0",
+    "networkx>=3.2.0",
 ]
 
 [project.optional-dependencies]
@@ -42,7 +43,6 @@ dev = [
     "ruff>=0.5.0",
 ]
 ml = [
-    "networkx>=3.2.0",
     "mlflow>=2.12.0",
 ]
 
