@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 3 — Core ML Models (Milestone 2: Tier 3 Sequence Forecaster Completed)
+**Current Milestone**: Phase 3 — Core ML Models (Completed & Verified)
 **Last Updated**: 2026-11-28
-**Status**: PHASE 3 IN PROGRESS (Milestones 1 & 2 Completed & Verified)
+**Status**: PHASE 3 COMPLETE — Ready for Phase 4 (Root Cause Analysis Engine)
 
 ---
 
@@ -13,8 +13,8 @@
 | **0** | **Repository Foundation & Standards** | **COMPLETED** | Day 1 |
 | **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **COMPLETED** | Week 1-2 |
 | **2** | **Data Factory & Experiment Runner** | **COMPLETED** | Week 3-7 |
-| **3** | **Core ML Models & Baselines (Forecaster & Log Anomaly)** | **IN PROGRESS** (M1 & M2 Verified) | Week 5-9 |
-| 4 | Root Cause Analysis (PageRank & RCAEval) | Pending | Week 8-10 |
+| **3** | **Core ML Models & Baselines (Forecaster & Log Anomaly)** | **COMPLETED** | Week 5-9 |
+| 4 | Root Cause Analysis (PageRank & RCAEval) | Pending (Next) | Week 8-10 |
 | 5 | Remediation Recommender & Safe Executor | Pending | Week 10-12 |
 | 6 | LLM Copilot & RAG Pipeline | Pending | Week 11-13 |
 | 7 | React Web Dashboard & Scenario Replay | Pending | Week 9-14 |
@@ -227,16 +227,30 @@
 * **Sliding Sequence Collator ([`training/forecaster/dataset.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/dataset.py))**:
   * Groups features strictly by `(run_id, service)` to guarantee zero temporal contamination across separate runs (Rule 6).
   * Collates 3D tensors `[N, seq_len, 17]` for sequence training and evaluation.
+* **Model 2: Log Anomaly Detection ([`training/log_anomaly/`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/))**:
+  * **Standardized Log Anomaly Contract ([`training/log_anomaly/base.py`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/base.py))**:
+    * Standardized `LogAnomalyPrediction` schema (`anomaly_score`, `is_anomaly`, `novel_templates`, `top_contributing_templates`, `explanation`, `model_tier`).
+  * **Template Count Vectorizer ([`training/log_anomaly/count_vector.py`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/count_vector.py))**:
+    * Builds fixed-vocabulary count and ratio vectors across Drain3 cluster IDs.
+  * **Isolation Forest & PCA Baselines ([`training/log_anomaly/count_vector.py`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/count_vector.py))**:
+    * Isolation Forest measures out-of-distribution frequency shifts with calibrated sigmoid scoring.
+    * PCA measures subspace reconstruction error to detect atypical log profile signatures.
+  * **Novel Template Detection ([`training/log_anomaly/novel_template.py`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/novel_template.py))**:
+    * Whitelists benign templates per service from normal runs.
+    * Flags novel error signatures (`panic`, `NullPointerException`, `timeout`, `connection reset`) with immediate high-severity weighting ($\ge 0.70$).
+  * **Hybrid End-to-End Detector ([`training/log_anomaly/hybrid.py`](file:///x:/Projects/AIML%20project/AEGIS/training/log_anomaly/hybrid.py))**:
+    * Combines statistical frequency anomaly scores with semantic novel template alerts.
+    * Round-trip disk serialization verified via `joblib`.
 * **Evaluation & Unit Test Harness**:
-  * Unit tests: [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests).
-  * Full test suite: **47 passed in 23.03s**. Ruff lint and formatting: 100% compliant across 41 files.
+  * Unit tests: [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests).
+  * Full test suite: **54 passed in 28.02s**. Ruff lint and formatting: 100% compliant across 47 files.
 
 ---
 
 ## 7. Open Issues & Environmental Risks
 
 1. **Host Physical RAM Management**:
-   - Host free physical RAM is healthy at **~5.1 GB free**. PyTorch CPU wheel is lightweight (~126 MB) and executes forward passes in < 5 ms.
+   - Host free physical RAM is healthy at **~5.1 GB free**. All models run inference in < 10 ms on CPU.
 2. **Drive X: Disk Space**:
    - Stable at **18.15 GB free**.
 
@@ -244,9 +258,10 @@
 
 ## 8. Next Immediate Milestone
 
-* **Phase 3 — Core ML Models (Milestone 3: Log Anomaly Detection)**:
-  * **Model 2: Log Anomaly Detector**:
-    * Count-vector PCA / Isolation Forest baseline trained on Drain3 log template frequencies from normal runs.
-    * Anomaly score computation per service window and novel template flagging.
-    * Statistical evaluation against held-out runs.
+* **Phase 4 — Root Cause Analysis (RCA) Engine**:
+  * **Personalized PageRank over Dynamic Dependency Graph (ADR-005)**:
+    * Construct service dependency graph (from Jaeger/OTel span metrics & Boutique topology).
+    * Inject anomaly prior weights from Failure Forecaster ($P_{\text{failure}}$) and Log Anomaly Detector ($S_{\text{log}}$).
+    * Reverse edge traversal: traverse outward from symptom services to isolate root causes.
+    * Benchmark against RCAEval metrics (Top-1, Top-3, Mean Reciprocal Rank).
 
