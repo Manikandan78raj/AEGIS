@@ -16,6 +16,7 @@ from training.forecaster.evaluation import (
 from training.forecaster.tier0_static import StaticThresholdForecaster
 from training.forecaster.tier1_linear import LinearExtrapolationForecaster
 from training.forecaster.tier2_xgboost import XGBoostForecaster
+from training.forecaster.tier3_lstm import LSTMForecaster
 
 __all__ = [
     "BaseForecaster",
@@ -23,6 +24,7 @@ __all__ = [
     "StaticThresholdForecaster",
     "LinearExtrapolationForecaster",
     "XGBoostForecaster",
+    "LSTMForecaster",
     "ForecasterDatasetBuilder",
     "ForecasterEvaluationReport",
     "evaluate_forecaster_predictions",

@@ -28,6 +28,7 @@ dependencies = [
     "numpy>=1.26.0",
     "scikit-learn>=1.4.0",
     "xgboost>=2.0.0",
+    "torch>=2.2.0",
     "requests>=2.31.0",
     "pyyaml>=6.0.1",
     "drain3>=0.9.11",
@@ -41,7 +42,6 @@ dev = [
     "ruff>=0.5.0",
 ]
 ml = [
-    "torch>=2.2.0",
     "networkx>=3.2.0",
     "mlflow>=2.12.0",
 ]

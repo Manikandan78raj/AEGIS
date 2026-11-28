@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 3 — Core ML Models (Milestone 1: Failure Forecaster Baseline Ladder Completed)
+**Current Milestone**: Phase 3 — Core ML Models (Milestone 2: Tier 3 Sequence Forecaster Completed)
 **Last Updated**: 2026-11-28
-**Status**: PHASE 3 IN PROGRESS (Milestone 1 Completed & Verified)
+**Status**: PHASE 3 IN PROGRESS (Milestones 1 & 2 Completed & Verified)
 
 ---
 
@@ -13,7 +13,7 @@
 | **0** | **Repository Foundation & Standards** | **COMPLETED** | Day 1 |
 | **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **COMPLETED** | Week 1-2 |
 | **2** | **Data Factory & Experiment Runner** | **COMPLETED** | Week 3-7 |
-| **3** | **Core ML Models & Baselines (Forecaster & Log Anomaly)** | **IN PROGRESS** (M1 Verified) | Week 5-9 |
+| **3** | **Core ML Models & Baselines (Forecaster & Log Anomaly)** | **IN PROGRESS** (M1 & M2 Verified) | Week 5-9 |
 | 4 | Root Cause Analysis (PageRank & RCAEval) | Pending | Week 8-10 |
 | 5 | Remediation Recommender & Safe Executor | Pending | Week 10-12 |
 | 6 | LLM Copilot & RAG Pipeline | Pending | Week 11-13 |
@@ -204,7 +204,7 @@
 
 ---
 
-## 6. Phase 3 Verification Evidence (Failure Forecaster Baseline Ladder — Milestone 1)
+## 6. Phase 3 Verification Evidence (Failure Forecaster Baselines & Sequence Model)
 
 * **Common Forecaster Interface ([`training/forecaster/base.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/base.py))**:
   * Standardized `ForecasterPrediction` schema (`risk_score`, `is_alert`, `predicted_time_to_failure_seconds`, `alert_reason`, `model_tier`).
@@ -218,31 +218,35 @@
 * **Tier 2 Tabular Gradient Boosting — XGBoost ([`training/forecaster/tier2_xgboost.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/tier2_xgboost.py))**:
   * Trained and evaluated over 17 numeric features extracted from [`features/schemas.py`](file:///x:/Projects/AIML%20project/AEGIS/features/schemas.py).
   * Model persistence round-trip verified (`save` / `load` via XGBoost JSON format).
-* **Evaluation & Dataset Labeling Harness ([`training/forecaster/evaluation.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/evaluation.py), [`training/forecaster/dataset.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/dataset.py))**:
-  * Evaluates Precision, Recall, F1, PR-AUC, ROC-AUC, Brier score, Mean Lead Time, and False Alarms/hour.
-  * Enforces Rule 6 by strictly reading run-level partitions from `data/splits.json`.
-* **Automated Unit Tests**:
-  * Added [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) with 9 unit tests.
-  * Full test suite: **39 passed in 10.06s**. Ruff lint and formatting: 100% compliant across 39 files.
+* **Tier 3 Advanced Sequence Forecaster — PyTorch LSTM ([`training/forecaster/tier3_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/tier3_lstm.py))**:
+  * Multi-task PyTorch architecture with dual prediction heads:
+    * Classification Head: Outputs failure risk probability within horizon $P(\text{failure}) \in [0.0, 1.0]$.
+    * Regression Head: Outputs predicted Time-to-Failure (TTF) seconds $\ge 0.0$.
+  * Online streaming buffer: rolling per-service FIFO deques of length $L = 12$ ($3$ minutes) with left-padding for early-step continuous inference without cold-start blocking.
+  * Model persistence: complete checkpointing saving weights, scaler parameters, and architecture configuration.
+* **Sliding Sequence Collator ([`training/forecaster/dataset.py`](file:///x:/Projects/AIML%20project/AEGIS/training/forecaster/dataset.py))**:
+  * Groups features strictly by `(run_id, service)` to guarantee zero temporal contamination across separate runs (Rule 6).
+  * Collates 3D tensors `[N, seq_len, 17]` for sequence training and evaluation.
+* **Evaluation & Unit Test Harness**:
+  * Unit tests: [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests).
+  * Full test suite: **47 passed in 23.03s**. Ruff lint and formatting: 100% compliant across 41 files.
 
 ---
 
 ## 7. Open Issues & Environmental Risks
 
 1. **Host Physical RAM Management**:
-   - Host free physical RAM is healthy at **~5.1 GB free**. Models are lightweight and run inference in milliseconds on CPU.
+   - Host free physical RAM is healthy at **~5.1 GB free**. PyTorch CPU wheel is lightweight (~126 MB) and executes forward passes in < 5 ms.
 2. **Drive X: Disk Space**:
-   - Stable at **18.17 GB free**.
+   - Stable at **18.15 GB free**.
 
 ---
 
 ## 8. Next Immediate Milestone
 
-* **Phase 3 — Core ML Models (Milestones 2 & 3)**:
-  * **Milestone 2: Sequence Model (LSTM / GRU)**:
-    * Multi-step temporal sequence modeling over consecutive 15-second windows.
-    * Statistical evaluation against Tier 0, 1, and 2 on held-out runs.
-  * **Milestone 3: Log Anomaly Detection (Model 2)**:
-    * Count-vector PCA / Isolation Forest baseline trained on normal Drain3 log template frequencies.
+* **Phase 3 — Core ML Models (Milestone 3: Log Anomaly Detection)**:
+  * **Model 2: Log Anomaly Detector**:
+    * Count-vector PCA / Isolation Forest baseline trained on Drain3 log template frequencies from normal runs.
     * Anomaly score computation per service window and novel template flagging.
+    * Statistical evaluation against held-out runs.
 
