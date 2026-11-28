@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "created_at": "2026-11-27T10:54:05.920675+00:00",
+  "test_locked": true,
+  "splits": {
+    "train": [
+      "run_20261127_105405_benign_frontend"
+    ],
+    "val": [],
+    "test": []
+  },
+  "runs_metadata": {
+    "run_20261127_105405_benign_frontend": {
+      "run_type": "benign",
+      "fault_type": "benign_deploy",
+      "target_service": "frontend",
+      "duration_seconds": 63.02,
+      "split": "train",
+      "assigned_at": "2026-11-27T10:55:09.526426+00:00"
+    }
+  }
+}

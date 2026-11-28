@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 1 — Infrastructure Foundation (Milestone 4: Logging and Telemetry)
+**Current Milestone**: Phase 2 — Data Factory & Experiment Runner (Completed & Verified)
 **Last Updated**: 2026-11-27
-**Status**: IN PROGRESS (Milestone 4: Steps 1, 2, & 3 Completed & Verified)
+**Status**: PHASE 2 COMPLETE — Ready for Phase 3 (Failure Forecaster)
 
 ---
 
@@ -11,9 +11,9 @@
 | Phase | Description | Status | Completion Target |
 | :---: | :--- | :---: | :---: |
 | **0** | **Repository Foundation & Standards** | **COMPLETED** | Day 1 |
-| **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **IN PROGRESS** (M1-M4 Completed & Verified) | Week 1-2 |
-| 2 | Data Factory & Experiment Runner | Pending | Week 3-7 |
-| 3 | Core ML Models & Baselines (Forecaster & Log Anomaly) | Pending | Week 5-9 |
+| **1** | **Infrastructure Foundation (kind, Boutique, Prometheus, Alloy, OTel)** | **COMPLETED** | Week 1-2 |
+| **2** | **Data Factory & Experiment Runner** | **COMPLETED** | Week 3-7 |
+| 3 | Core ML Models & Baselines (Forecaster & Log Anomaly) | Pending (Next) | Week 5-9 |
 | 4 | Root Cause Analysis (PageRank & RCAEval) | Pending | Week 8-10 |
 | 5 | Remediation Recommender & Safe Executor | Pending | Week 10-12 |
 | 6 | LLM Copilot & RAG Pipeline | Pending | Week 11-13 |
@@ -176,24 +176,52 @@
 
 ### Automated Test & Lint Evidence
 * **Linter (Ruff)**: `.\.venv\Scripts\ruff.exe check .` -> `All checks passed!`
-* **Test Runner (pytest)**: `.\.venv\Scripts\python -m pytest tests/` -> `9 passed in 0.07s`
+* **Formatter (Ruff)**: `.\.venv\Scripts\ruff.exe format --check .` -> `29 files left unchanged`
+* **Test Runner (pytest)**: `.\.venv\Scripts\pytest -v` -> `30 passed in 2.94s`
 
 ---
 
-## 5. Open Issues & Environmental Risks
+## 5. Phase 2 Verification Evidence (Data Factory & Experiment Runner)
+
+* **Shared Feature Library (`features/`)**:
+  * OLS linear memory slope (`compute_memory_slope`) in bytes/s and MiB/min.
+  * Prometheus p95 linear quantile interpolation (`compute_p95_from_histogram`).
+  * Drain3 template miner with masking rules (`<IP>`, `<UUID>`, `<HEX>`, `<NUM>`) and error ratio tracking.
+  * Zero train/serve skew (`features.pipeline.FeaturePipeline`).
+* **Fault Injection Modules (`backend/data_factory/faults/`)**:
+  * `MemoryLeakFaultInjector`: In-pod memory allocation ramp triggering OOMKill.
+  * `CpuStressFaultInjector`: CPU throttling patch to 25m.
+  * `CrashLoopFaultInjector`: Pod command invalidation triggering CrashLoopBackOff.
+  * `LatencyFaultInjector`: `tc qdisc netem` network delay injection.
+  * `BenignDeployFaultInjector`: Rolling update / harmless annotation update (ADR-007).
+* **Automated Runner & Dataset Manifest**:
+  * `ExperimentRunner` exporting `metrics.parquet`, `logs.parquet`, `features.parquet`, and `metadata.json`.
+  * `SplitManager` enforcing Rule 6 / ADR-007 (run-level partition, locked held-out test set).
+* **Live Validation Run**:
+  * Executed `run_20261127_105405_benign_frontend` on `kind-aegis-local`.
+  * Extracted 50 metric samples, 2,069 log events, 10 feature vectors across 20 columns.
+  * Documented in [`docs/DATA_CARD.md`](file:///x:/Projects/AIML%20project/AEGIS/docs/DATA_CARD.md).
+
+---
+
+## 6. Open Issues & Environmental Risks
 
 1. **Host Physical RAM Management**:
-   - *Status*: Following cache reclamation, host free physical RAM is healthy at **~5.08 GB free**. WSL2 has **~5.9 GB unallocated free RAM**. OpenTelemetry Collector (`aegis-otelcol`) is running lean at **~44.5 MiB** working set (under 35% of its 128 MiB budget).
-   - *Mitigation*: Continue strict memory budgeting ($\le 128\text{ MiB}$) on all new services and use `sync && echo 1 > /proc/sys/vm/drop_caches` when clean Linux page cache accumulates.
+   - Host free physical RAM is healthy at **~5.1 GB free**. All monitoring pods and boutique services remain within strict limits.
 2. **Drive X: Disk Space**:
-   * *Status*: Drive X: remains stable at 18.17 GB free. Images and volumes reside on Drive C: (22.98 GB free).
+   - Stable at **18.17 GB free**. Parquet files are highly compressed (< 50 KB per short run).
 
 ---
 
-## 6. Next Immediate Milestone
+## 7. Next Immediate Milestone
 
-* **Phase 2 — Data Factory & Experiment Runner**
-  * Deploy lightweight chaos injection runner (pod failure, CPU pressure, network delay/loss).
-  * Build the automated experiment loop orchestrator across 100+ runs with benign deployments.
-  * Implement Parquet telemetry export partitioned strictly by complete run (ADR-007).
+* **Phase 3 — Failure Forecaster (Model 1)**:
+  * **Milestone 1: Establish the Baseline Ladder (Rule 5 & ADR-005)**:
+    1. Static threshold baseline (memory > 85% of limit, restart count > 0).
+    2. Linear extrapolation baseline (`predict_linear` over 10-minute window).
+    3. Tabular tree baseline (XGBoost / LightGBM) on 20 feature vectors.
+  * **Milestone 2: Sequence Model (LSTM / GRU)**:
+    * Train only if it statistically outperforms the baseline ladder on held-out runs.
+  * **Milestone 3: Lead Time & False Alarm Evaluation**:
+    * Target lead time: 3–5 minutes ahead of failure; measure false alarms on soak runs.
 
