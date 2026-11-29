@@ -76,6 +76,8 @@ models/*.pkl
 models/*.joblib
 models/*.bin
 !models/.gitkeep
+data/models/*
+!data/models/.gitkeep
 
 # Local Databases & Persistent Volumes
 *.sqlite3

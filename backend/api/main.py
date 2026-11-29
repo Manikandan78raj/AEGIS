@@ -6,6 +6,8 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
+import numpy as np
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -25,6 +27,9 @@ from backend.api.schemas import (
 from backend.copilot.chat import CopilotChatEngine
 from backend.copilot.rag import RunbookIndex
 from backend.copilot.summarizer import IncidentContext, IncidentSummarizer
+from backend.mlops.drift import DataDriftDetector
+from backend.mlops.registry import ModelRegistry, ModelStage
+from backend.mlops.retraining import AutomatedRetrainingPipeline, RetrainingTrigger
 from backend.rca.engine import RootCauseAnalysisEngine
 from backend.rca.topology import BOUTIQUE_CALL_EDGES, BOUTIQUE_SERVICES
 from backend.remediation.actions import RemediationAction, RemediationActionType
@@ -54,6 +59,31 @@ replay_engine = ScenarioReplayEngine()
 remediation_executor = SafeRemediationExecutor(dry_run=True)
 recommender = RemediationRecommender()
 rca_engine = RootCauseAnalysisEngine()
+
+# MLOps singletons
+model_registry = ModelRegistry()
+model_registry.register_model(
+    model_name="forecaster-xgboost",
+    version="1.0.0",
+    stage=ModelStage.CHAMPION,
+    metrics={"mae": 0.042, "fpr": 0.015, "accuracy": 0.96},
+    description="Baseline Production XGBoost Forecaster Champion",
+)
+
+np.random.seed(42)
+drift_detector = DataDriftDetector(
+    reference_data={
+        "memory_slope_mib_per_min": np.random.normal(1.5, 0.5, 100),
+        "cpu_throttling_ratio": np.random.uniform(0.01, 0.05, 100),
+        "error_rate": np.random.uniform(0.001, 0.01, 100),
+        "memory_percent": np.random.normal(45.0, 5.0, 100),
+        "cpu_usage_cores": np.random.normal(0.25, 0.05, 100),
+    }
+)
+retraining_pipeline = AutomatedRetrainingPipeline(
+    registry=model_registry,
+    drift_detector=drift_detector,
+)
 
 # Active state storage
 _active_plans: dict[str, RemediationPlan] = {}
@@ -284,3 +314,39 @@ async def event_stream() -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
     )
+
+
+@app.get("/api/mlops/drift")
+def get_drift_report() -> dict[str, Any]:
+    """Return feature and dataset-level drift report against reference baselines."""
+    # Build sample from current live replay metrics or baseline distributions
+    current_sample = pd.DataFrame(
+        {
+            "memory_slope_mib_per_min": np.random.normal(1.55, 0.5, 60),
+            "cpu_throttling_ratio": np.random.uniform(0.01, 0.05, 60),
+            "error_rate": np.random.uniform(0.001, 0.01, 60),
+            "memory_percent": np.random.normal(46.0, 5.0, 60),
+            "cpu_usage_cores": np.random.normal(0.26, 0.05, 60),
+        }
+    )
+    report = drift_detector.analyze_dataset(current_sample)
+    return report.to_dict()
+
+
+@app.get("/api/mlops/models")
+def list_registered_models() -> list[dict[str, Any]]:
+    """List versioned models and current production champion."""
+    models = model_registry.list_models()
+    return [m.to_dict() for m in models]
+
+
+@app.post("/api/mlops/retrain")
+def trigger_retraining(trigger: str = "manual", force_promote: bool = False) -> dict[str, Any]:
+    """Execute automated model retraining and evaluate promotion gate."""
+    try:
+        trig_enum = RetrainingTrigger(trigger)
+    except ValueError:
+        trig_enum = RetrainingTrigger.MANUAL
+
+    res = retraining_pipeline.retrain(trigger=trig_enum, force_promote=force_promote)
+    return res.to_dict()

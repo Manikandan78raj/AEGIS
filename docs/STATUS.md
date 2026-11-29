@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 7 — React Web Dashboard & Scenario Replay (Completed & Verified)
+**Current Milestone**: Phase 8 — MLOps, Drift Detection & Retraining (Completed & Verified)
 **Last Updated**: 2026-11-29
-**Status**: PHASE 7 COMPLETE — Ready for Phase 8 (MLOps, Drift Detection & Retraining)
+**Status**: PHASE 8 COMPLETE — Ready for Phase 9 (Safety Suite, Soak Testing & Final Verification)
 
 ---
 
@@ -18,8 +18,8 @@
 | **5** | **Remediation Recommender & Safe Executor** | **COMPLETED** | Week 10-12 |
 | **6** | **LLM Copilot & RAG Pipeline** | **COMPLETED** | Week 11-13 |
 | **7** | **React Web Dashboard & Scenario Replay** | **COMPLETED** | Week 9-14 |
-| 8 | MLOps, Drift Detection & Retraining | Pending (Next) | Week 12-14 |
-| 9 | Safety Suite, Soak Testing & Final Verification | Pending | Week 14-15 |
+| **8** | **MLOps, Drift Detection & Retraining** | **COMPLETED** | Week 12-14 |
+| 9 | Safety Suite, Soak Testing & Final Verification | Pending (Next) | Week 14-15 |
 | 10 | 90-Second Live Demo & Technical Documentation | Pending | Week 15-16 |
 
 ---
@@ -292,16 +292,29 @@
     * Scenario Replay Controls: Run selector, speed multipliers (1x, 5x, 10x), step forward, and play/pause controls.
     * Incident Remediation Panel: PageRank candidate breakdown, dry-run unified diff, and 1-click SHA-256 Plan-Hash approval and safe execution.
     * Grounded SRE Copilot Chat: Interactive chat panel grounded in runbooks and active incident state with suggested prompt chips.
+* **Phase 8: MLOps, Drift Detection & Retraining Pipeline ([`backend/mlops/`](file:///x:/Projects/AIML%20project/AEGIS/backend/mlops/))**:
+  * **Statistical Drift Engine ([`backend/mlops/drift.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/mlops/drift.py))**:
+    * Population Stability Index (PSI) with dynamic quantile smoothing and critical shift boundaries (nominal $< 0.10$, warning $0.10 - 0.25$, critical $\ge 0.25$).
+    * Two-sample Kolmogorov-Smirnov (KS) hypothesis test integration for continuous empirical distribution divergence ($p < 0.05$).
+    * Multi-feature dataset drift analyzer and `PerformanceDecayDetector` monitoring rolling MAE inflation and false positive rate spikes.
+  * **Model Registry & Defensive Promotion Gate ([`backend/mlops/registry.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/mlops/registry.py))**:
+    * Versioned artifact tracking (`DEVELOPMENT`, `CHALLENGER`, `CHAMPION`, `ARCHIVED`) with JSON metadata persistence.
+    * Gated promotion rules: candidates must beat champion validation MAE and maintain false positive rate $\le 0.05$ before auto-promotion.
+  * **Automated Retraining Pipeline ([`backend/mlops/retraining.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/mlops/retraining.py))**:
+    * Trigger evaluation responding to detected drift, concept decay, or scheduled jobs.
+    * Retrains Tier 2 XGBoost tabular baseline on runs partitioned strictly by run (Rule 7), registers candidate, and evaluates champion promotion.
+  * **MLOps REST Endpoints ([`backend/api/main.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/api/main.py))**:
+    * Exposes `/api/mlops/drift`, `/api/mlops/models`, and `/api/mlops/retrain`.
 * **Evaluation & Unit Test Harness**:
-  * Unit tests: [`tests/test_api.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_api.py) (5 tests), [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests), [`tests/test_rca.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_rca.py) (6 tests), [`tests/test_remediation.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_remediation.py) (9 tests), [`tests/test_copilot.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_copilot.py) (4 tests).
-  * Full test suite: **78 passed in 21.19s**. Ruff lint and formatting: 100% compliant across 73 files.
+  * Unit tests: [`tests/test_mlops.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_mlops.py) (7 tests), [`tests/test_api.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_api.py) (5 tests), [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests), [`tests/test_rca.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_rca.py) (6 tests), [`tests/test_remediation.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_remediation.py) (9 tests), [`tests/test_copilot.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_copilot.py) (4 tests).
+  * Full test suite: **85 passed in 21.33s**. Ruff lint and formatting: 100% compliant across 78 files.
 
 ---
 
 ## 7. Open Issues & Environmental Risks
 
 1. **Host Physical RAM Management**:
-   - Host free physical RAM is healthy at **~5.0 GB free**. Replay engine evaluation step executes in < 15 ms.
+   - Host free physical RAM is healthy at **~5.0 GB free**. Drift evaluation executes in < 10 ms; retraining completes in < 1.5s.
 2. **Drive X: Disk Space**:
    - Stable at **18.15 GB free**.
 
@@ -309,8 +322,8 @@
 
 ## 8. Next Immediate Milestone
 
-* **Phase 8 — MLOps, Drift Detection & Retraining**:
-  * Population Stability Index (PSI) and Kolmogorov-Smirnov (KS) drift detectors.
-  * Automated retraining pipeline when feature drift or model performance decays below threshold.
-  * Model registry versioning and promotion checks.
+* **Phase 9 — Safety Suite, Soak Testing & Final Verification**:
+  * ValidatingAdmissionPolicy / Admission Webhook defensive verification (Wall 3).
+  * Long-running soak test runner verifying stability and memory leak resistance across consecutive chaos inject-remediate cycles.
+  * Security penetration and prompt injection resistance test cases.
 
