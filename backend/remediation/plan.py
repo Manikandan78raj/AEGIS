@@ -42,15 +42,21 @@ class RemediationPlan:
         now = current_time if current_time is not None else time.time()
         return now > self.expires_at
 
+    def recalculate_hash(self) -> str:
+        """Dynamically recompute SHA-256 hash from current plan fields to detect tampering."""
+        rv = self.expected_preconditions.get("resource_version", "1")
+        return compute_plan_hash(self.action, rv, self.timestamp, self.dry_run_diff)
+
     def approve(self, approver: str, provided_hash: str) -> None:
         """Approve the plan if the provided hash matches and plan is not expired."""
         if self.is_expired():
             self.status = "EXPIRED"
             raise ValueError("Plan approval failed: plan has expired (>10 minutes)")
 
-        if provided_hash != self.plan_hash:
+        current_hash = self.recalculate_hash()
+        if provided_hash != current_hash or provided_hash != self.plan_hash:
             raise ValueError(
-                f"Plan approval failed: hash mismatch. Provided '{provided_hash}', expected '{self.plan_hash}'"
+                f"Plan approval failed: hash mismatch. Provided '{provided_hash}', expected '{current_hash}'"
             )
 
         self.status = "APPROVED"
@@ -109,6 +115,7 @@ def compute_plan_hash(
     action: RemediationAction,
     resource_version: str,
     timestamp: float,
+    dry_run_diff: str = "",
 ) -> str:
     """Compute deterministic cryptographic SHA-256 hash for the plan."""
     payload = {
@@ -117,6 +124,7 @@ def compute_plan_hash(
         "parameters": action.parameters,
         "resource_version": str(resource_version),
         "timestamp": float(timestamp),
+        "dry_run_diff": str(dry_run_diff),
     }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -138,7 +146,7 @@ def create_remediation_plan(
     plan_id = str(uuid.uuid4())
 
     diff = _generate_dry_run_diff(action, current_replicas)
-    plan_hash = compute_plan_hash(action, current_resource_version, ts)
+    plan_hash = compute_plan_hash(action, current_resource_version, ts, diff)
 
     preconditions = {
         "resource_version": str(current_resource_version),

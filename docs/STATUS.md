@@ -1,8 +1,8 @@
 # AEGIS Project Status & Execution Log
 
-**Current Milestone**: Phase 8 — MLOps, Drift Detection & Retraining (Completed & Verified)
+**Current Milestone**: Phase 9 — Safety Suite, Soak Testing & Final Verification (Completed & Verified)
 **Last Updated**: 2026-11-29
-**Status**: PHASE 8 COMPLETE — Ready for Phase 9 (Safety Suite, Soak Testing & Final Verification)
+**Status**: PHASE 9 COMPLETE — Ready for Phase 10 (90-Second Live Demo & Technical Documentation)
 
 ---
 
@@ -19,8 +19,8 @@
 | **6** | **LLM Copilot & RAG Pipeline** | **COMPLETED** | Week 11-13 |
 | **7** | **React Web Dashboard & Scenario Replay** | **COMPLETED** | Week 9-14 |
 | **8** | **MLOps, Drift Detection & Retraining** | **COMPLETED** | Week 12-14 |
-| 9 | Safety Suite, Soak Testing & Final Verification | Pending (Next) | Week 14-15 |
-| 10 | 90-Second Live Demo & Technical Documentation | Pending | Week 15-16 |
+| **9** | **Safety Suite, Soak Testing & Final Verification** | **COMPLETED** | Week 14-15 |
+| 10 | 90-Second Live Demo & Technical Documentation | Pending (Next) | Week 15-16 |
 
 ---
 
@@ -305,16 +305,28 @@
     * Retrains Tier 2 XGBoost tabular baseline on runs partitioned strictly by run (Rule 7), registers candidate, and evaluates champion promotion.
   * **MLOps REST Endpoints ([`backend/api/main.py`](file:///x:/Projects/AIML%20project/AEGIS/backend/api/main.py))**:
     * Exposes `/api/mlops/drift`, `/api/mlops/models`, and `/api/mlops/retrain`.
+* **Phase 9: Safety Suite, Soak Testing & Final Verification ([`deploy/admission/`](file:///x:/Projects/AIML%20project/AEGIS/deploy/admission/), [`tests/test_security.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_security.py), [`tests/test_soak.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_soak.py))**:
+  * **Defensive Wall 3 Admission Policies ([`deploy/admission/validating-policy.yaml`](file:///x:/Projects/AIML%20project/AEGIS/deploy/admission/validating-policy.yaml))**:
+    * Kubernetes CEL `ValidatingAdmissionPolicy` and `Binding` blocking deployment deletions, restricting horizontal scaling to $\pm 2$ replicas, and forbidding container image/env/command tampering.
+    * Rollout script [`deploy/scripts/deploy-admission.ps1`](file:///x:/Projects/AIML%20project/AEGIS/deploy/scripts/deploy-admission.ps1) with context validation.
+  * **Security & Prompt Injection Resistance Suite ([`tests/test_security.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_security.py))**:
+    * Wall 1 verb whitelist enforcement and replica bounding.
+    * Wall 2 plan-hash anti-tampering (service, parameter, and dry-run diff modifications detected) and token expiration ($> 10$ minutes).
+    * Wall 3 optimistic concurrency lock verification (`resourceVersion` divergence).
+    * SRE Copilot prompt injection attack resistance (blocking root-shell overrides and unwhitelisted destructive commands).
+    * CEL admission policy rule evaluation.
+  * **Multi-Cycle Soak Testing Harness ([`tests/test_soak.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_soak.py))**:
+    * Continuous multi-cycle simulation verifying MTTD $< 60$s, MTTR $< 180$s, zero false alarms on benign traffic, and leak-free memory stability across consecutive cycles.
 * **Evaluation & Unit Test Harness**:
-  * Unit tests: [`tests/test_mlops.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_mlops.py) (7 tests), [`tests/test_api.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_api.py) (5 tests), [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests), [`tests/test_rca.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_rca.py) (6 tests), [`tests/test_remediation.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_remediation.py) (9 tests), [`tests/test_copilot.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_copilot.py) (4 tests).
-  * Full test suite: **85 passed in 21.33s**. Ruff lint and formatting: 100% compliant across 78 files.
+  * Unit tests: [`tests/test_security.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_security.py) (8 tests), [`tests/test_soak.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_soak.py) (2 tests), [`tests/test_mlops.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_mlops.py) (7 tests), [`tests/test_api.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_api.py) (5 tests), [`tests/test_forecaster_baselines.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_baselines.py) (9 tests), [`tests/test_forecaster_lstm.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_forecaster_lstm.py) (8 tests), [`tests/test_log_anomaly.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_log_anomaly.py) (7 tests), [`tests/test_rca.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_rca.py) (6 tests), [`tests/test_remediation.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_remediation.py) (9 tests), [`tests/test_copilot.py`](file:///x:/Projects/AIML%20project/AEGIS/tests/test_copilot.py) (4 tests).
+  * Full test suite: **95 passed in 21.65s**. Ruff lint and formatting: 100% compliant across 80 files.
 
 ---
 
 ## 7. Open Issues & Environmental Risks
 
 1. **Host Physical RAM Management**:
-   - Host free physical RAM is healthy at **~5.0 GB free**. Drift evaluation executes in < 10 ms; retraining completes in < 1.5s.
+   - Host free physical RAM is healthy at **~5.0 GB free**. All 95 tests execute locally in under 22 seconds.
 2. **Drive X: Disk Space**:
    - Stable at **18.15 GB free**.
 
@@ -322,8 +334,8 @@
 
 ## 8. Next Immediate Milestone
 
-* **Phase 9 — Safety Suite, Soak Testing & Final Verification**:
-  * ValidatingAdmissionPolicy / Admission Webhook defensive verification (Wall 3).
-  * Long-running soak test runner verifying stability and memory leak resistance across consecutive chaos inject-remediate cycles.
-  * Security penetration and prompt injection resistance test cases.
+* **Phase 10 — 90-Second Live Demo & Technical Documentation**:
+  * End-to-end 90-second scenario demo script (`demo/run-demo.ps1` / `demo/run-demo.sh`).
+  * Architecture diagram and portfolio documentation.
+  * Final project review and packaging.
 

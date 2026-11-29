@@ -1,0 +1,56 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: "aegis-remediation-guard"
+  labels:
+    aegis.io/managed: "true"
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["deployments"]
+  validations:
+    # 1. Prohibit deletion of microservice deployments
+    - expression: "request.operation != 'DELETE'"
+      message: "Defensive Wall 3: Deletion of Boutique deployments is strictly prohibited by AEGIS safety policy."
+      reason: Forbidden
+
+    # 2. Strict Replica Mutation Bounding (max +/- 2 replicas per operation)
+    - expression: >-
+        request.operation == 'UPDATE' && has(object.spec.replicas) && has(oldObject.spec.replicas) ?
+        (object.spec.replicas <= oldObject.spec.replicas + 2 && object.spec.replicas >= oldObject.spec.replicas - 2) : true
+      message: "Defensive Wall 3: Horizontal scaling mutations must be bounded to at most +/- 2 replicas."
+      reason: Invalid
+
+    # 3. Prevent Container Tampering (disallow modifying images, commands, args, or securityContext)
+    - expression: >-
+        request.operation == 'UPDATE' ?
+        (object.spec.template.spec.containers == oldObject.spec.template.spec.containers) : true
+      message: "Defensive Wall 3: Mutating container definitions (images, commands, env, securityContext) is strictly forbidden."
+      reason: Forbidden
+
+    # 4. Limit Allowed Metadata Annotations to Safe Operational Keys
+    - expression: >-
+        request.operation == 'UPDATE' && has(object.spec.template.metadata.annotations) && has(oldObject.spec.template.metadata.annotations) ?
+        object.spec.template.metadata.annotations.all(k, k in oldObject.spec.template.metadata.annotations || k.startsWith('kubectl.kubernetes.io/') || k.startsWith('aegis.io/')) : true
+      message: "Defensive Wall 3: Only standard rollout restart or aegis.io annotations may be added during remediation."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: "aegis-remediation-guard-binding"
+  labels:
+    aegis.io/managed: "true"
+spec:
+  policyName: "aegis-remediation-guard"
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: "kubernetes.io/metadata.name"
+          operator: "In"
+          values: ["boutique"]
